@@ -1,0 +1,38 @@
+services:
+  ministack:
+    image: ministackorg/ministack:1.3.26
+    container_name: ministack_aws
+    ports:
+      - "4566:4566"
+    environment:
+      - MINISTACK_REGION=us-east-1
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4566/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  cdk_local:
+    build:
+      context: .
+      dockerfile: Dockerfile.cdk
+    image: python-cdk-local:local
+    container_name: cdk_entorno
+    # Comparte el namespace de red de ministack (patron sidecar).
+    # Permite que cdklocal use localhost:4566 para todos los servicios AWS,
+    # incluido S3 para la publicacion de assets CDK.
+    network_mode: "service:ministack"
+    depends_on:
+      ministack:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+    working_dir: /app
+    environment:
+      - AWS_ENDPOINT_URL=http://localhost:4566
+      - AWS_ENDPOINT_URL_S3=http://localhost:4566
+      - AWS_S3_FORCE_PATH_STYLE=true
+      - AWS_DEFAULT_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+    command: ["tail", "-f", "/dev/null"]
